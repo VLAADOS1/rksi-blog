@@ -1,0 +1,26 @@
+services:
+  web:
+    build: .
+    env_file: .env
+    environment:
+      SQLITE_PATH: /app/data/db.sqlite3
+    ports:
+      - "${APP_BIND_IP:-127.0.0.1}:${APP_PORT:?Set APP_PORT}:8000"
+    volumes:
+      - blog_data:/app/data
+    command:
+      - sh
+      - -ec
+      - |
+        python manage.py migrate --noinput
+        python manage.py collectstatic --noinput
+        exec gunicorn blog.wsgi:application --bind 0.0.0.0:8000 --workers 1 --threads 4 --timeout 60
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, urllib.request; h={'Host':'localhost'}; h.update({'X-Forwarded-Proto':'https'} if os.getenv('DJANGO_USE_HTTPS','False').lower()=='true' else {}); assert urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8000/health/', headers=h), timeout=3).status==200"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+volumes:
+  blog_data:
